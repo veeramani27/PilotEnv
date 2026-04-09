@@ -93,6 +93,18 @@ PilotEnv/
 
 ---
 
+## 📸 Screenshots
+
+### CLI — Load & Execute
+
+![Terminal](screenshots/terminal-1.png)
+
+### Web UI — Manage Variables
+
+![Web UI](screenshots/UI.png)
+
+---
+
 ## 📦 Usage
 
 ### 1. `loadenv` — Load Variables Into Your Session
