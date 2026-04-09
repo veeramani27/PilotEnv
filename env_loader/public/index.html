@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EnvLoader — Environment Management</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        apple: {
+                            blue: '#0071E3',
+                            gray: '#1D1D1F',
+                            bg: '#F5F5F7',
+                            darkBg: '#000000',
+                            darkSurface: '#1C1C1E',
+                            darkBorder: '#38383A'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .glass {
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+        }
+
+        .apple-button {
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .apple-button:active {
+            transform: scale(0.96);
+        }
+
+        .apple-input {
+            transition: border-color 0.2s ease;
+        }
+
+        .apple-input:focus {
+            border-color: #0071E3;
+            outline: none;
+            box-shadow: 0 0 0 4px rgba(0, 113, 227, 0.1);
+        }
+
+        .secret-masked {
+            display: inline-block;
+            min-width: 80px;
+            color: #6b7280;
+        }
+
+        .dark .secret-masked {
+            color: #9ca3af;
+        }
+
+        .secret-row:hover .secret-value-hidden {
+            display: none;
+        }
+
+        .secret-value-hidden {
+            display: inline;
+        }
+
+        .secret-value-reveal {
+            display: none;
+            color: #1d1d1f;
+            word-break: break-all;
+        }
+
+        .dark .secret-value-reveal {
+            color: #f5f5f7;
+        }
+
+        .secret-row:hover .secret-value-reveal {
+            display: inline;
+        }
+
+        .secret-container {
+            display: inline-block;
+            min-width: 100px;
+            transition: min-width 0.15s ease;
+        }
+
+        .secret-row:hover .secret-container {
+            min-width: 200px;
+        }
+
+        .modal-overlay {
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(4px);
+            transition: opacity 0.3s ease;
+        }
+
+        .modal-content {
+            transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+            transform: scale(0.9);
+        }
+
+        .scale-100 {
+            transform: scale(1) !important;
+        }
+
+        .highlight-var {
+            animation: highlight 1s ease-in-out;
+        }
+
+        @keyframes highlight {
+            0% {
+                background-color: rgba(0, 113, 227, 0.2);
+            }
+
+            100% {
+                background-color: transparent;
+            }
+        }
+
+        .search-results-dropdown {
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        /* Hide scrollbars globally */
+
+        /* For Chrome, Edge, Safari */
+        *::-webkit-scrollbar {
+            width: 0px;
+            height: 0px;
+        }
+
+        /* For Firefox */
+        * {
+            scrollbar-width: none;
+            /* hides scrollbar */
+        }
+
+        /* For IE and older Edge */
+        * {
+            -ms-overflow-style: none;
+        }
+
+        /* Ensure scrolling still works */
+        html,
+        body {
+            overflow-y: scroll;
+            /* keep scrolling enabled */
+        }
+    </style>
+</head>
+
+<body
+    class="bg-apple-bg dark:bg-apple-darkBg text-apple-gray dark:text-gray-100 transition-colors duration-300 overflow-x-hidden min-h-screen">
+    <!-- Navigation Bar -->
+    <nav
+        class="sticky top-0 z-50 glass bg-white/80 dark:bg-apple-darkSurface/80 border-b border-gray-200 dark:border-apple-darkBorder px-6 py-3">
+        <div class="max-w-full mx-auto flex justify-between items-center">
+            <div class="flex items-center gap-3">
+                <div
+                    class="w-9 h-9 bg-apple-blue rounded-xl flex items-center justify-center text-white shadow-lg shadow-blue-200 dark:shadow-blue-900/20">
+                    <i data-lucide="layers" class="w-5 h-5"></i>
+                </div>
+                <span class="text-xl font-semibold tracking-tight">EnvLoader</span>
+            </div>
+
+            <!-- Global Search -->
+            <div class="flex-1 max-w-md mx-8 relative">
+                <div class="relative">
+                    <i data-lucide="search" class="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                    <input id="globalSearchInput" type="text" placeholder="Search variables globally..."
+                        class="apple-input w-full pl-11 pr-4 py-2 bg-gray-100 dark:bg-apple-darkBg border border-transparent focus:bg-white dark:focus:bg-apple-darkSurface rounded-xl text-sm"
+                        oninput="handleGlobalSearch(this.value)">
+                </div>
+                <!-- Global Search Results -->
+                <div id="globalSearchResults"
+                    class="absolute top-full left-0 right-0 mt-2 bg-white dark:bg-apple-darkSurface border border-gray-200 dark:border-apple-darkBorder rounded-2xl shadow-2xl hidden z-[60] search-results-dropdown">
+                    <!-- Results injected here -->
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button onclick="toggleTheme()"
+                    class="apple-button p-2 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-xl"
+                    title="Toggle Theme">
+                    <i data-lucide="sun" id="theme-sun" class="w-5 h-5 hidden"></i>
+                    <i data-lucide="moon" id="theme-moon" class="w-5 h-5"></i>
+                </button>
+                <button onclick="exportAll()"
+                    class="apple-button px-4 py-2 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-xl flex items-center gap-2 text-sm font-medium">
+                    <i data-lucide="download" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">Download all (.env)</span>
+                </button>
+                <button onclick="bulkUploadPrompt()"
+                    class="apple-button px-4 py-2 bg-apple-gray dark:bg-gray-100 text-white dark:text-apple-gray hover:bg-black dark:hover:bg-white rounded-xl shadow-sm flex items-center gap-2 text-sm font-bold">
+                    <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+                    <span>Bulk Upload</span>
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-full mx-auto px-6 py-8">
+        <div class="flex flex-col lg:flex-row gap-8">
+
+            <!-- Sidebar / Project Selection -->
+            <aside class="w-full lg:w-72 flex-shrink-0 space-y-6">
+                <div
+                    class="bg-white/50 dark:bg-apple-darkSurface/50 rounded-2xl p-4 border border-gray-100 dark:border-apple-darkBorder">
+                    <div class="flex items-center justify-between mb-4 px-2">
+                        <h2 class="text-xs font-bold text-gray-400 uppercase tracking-widest">Projects</h2>
+                        <button onclick="showNewProjectModal()"
+                            class="p-1 hover:bg-gray-200 dark:hover:bg-gray-800 rounded-md text-gray-500">
+                            <i data-lucide="plus" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                    <div id="projectList" class="space-y-1">
+                        <!-- Project items -->
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Main Content Area -->
+            <div class="flex-1 space-y-6">
+                <div
+                    class="bg-white dark:bg-apple-darkSurface rounded-3xl shadow-sm border border-gray-100 dark:border-apple-darkBorder overflow-hidden flex flex-col max-h-[calc(100vh-130px)]">
+                    <div
+                        class="px-8 py-6 border-b border-gray-100 dark:border-apple-darkBorder flex justify-between items-center bg-gray-50/30 dark:bg-apple-darkSurface/30 flex-shrink-0">
+                        <div class="flex items-center gap-4">
+                            <div class="p-3 bg-blue-50 dark:bg-blue-900/20 text-apple-blue rounded-2xl">
+                                <i data-lucide="folder-kanban" class="w-6 h-6"></i>
+                            </div>
+                            <div>
+                                <h3 id="currentProjectTitle"
+                                    class="text-xl font-bold text-gray-800 dark:text-gray-100 tracking-tight">GLOBAL
+                                </h3>
+                                <p class="text-sm text-gray-500">Managing variables for this scope</p>
+                            </div>
+                        </div>
+
+                        <!-- Project Search -->
+                        <div class="flex-1 max-w-xs mx-4 relative">
+                            <i data-lucide="filter"
+                                class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                            <input id="projectSearchInput" type="text" placeholder="Filter project variables..."
+                                class="apple-input w-full pl-9 pr-4 py-2 bg-white dark:bg-apple-darkSurface border border-gray-200 dark:border-apple-darkBorder rounded-xl text-sm"
+                                oninput="handleProjectSearch(this.value)">
+                        </div>
+
+                        <div class="flex gap-2">
+                            <button id="renameProjectBtn" onclick="showRenameProjectModal()"
+                                class="apple-button px-4 py-2 text-sm font-medium text-apple-blue bg-white dark:bg-apple-darkSurface border border-blue-200 dark:border-blue-900/30 rounded-xl hover:bg-blue-50 dark:hover:bg-blue-900/10 flex items-center gap-2 hidden">
+                                <i data-lucide="edit-2" class="w-4 h-4"></i>
+                                <span>Rename</span>
+                            </button>
+                            <button id="deleteProjectBtn" onclick="showDeleteProjectModal()"
+                                class="apple-button px-4 py-2 text-sm font-medium text-red-500 bg-white dark:bg-apple-darkSurface border border-red-200 dark:border-red-900/30 rounded-xl hover:bg-red-50 dark:hover:bg-red-900/10 flex items-center gap-2 hidden">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                <span>Delete Project</span>
+                            </button>
+                            <button onclick="exportEnv()"
+                                class="apple-button px-4 py-2 text-sm font-medium bg-white dark:bg-apple-darkSurface border border-gray-200 dark:border-apple-darkBorder rounded-xl hover:shadow-md flex items-center gap-2">
+                                <i data-lucide="file-down" class="w-4 h-4"></i>
+                                <span>.env</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="overflow-y-auto flex-1">
+                        <table class="w-full border-collapse">
+                            <thead class="sticky top-0 z-10">
+                                <tr
+                                    class="text-left text-[11px] font-bold text-gray-400 uppercase tracking-[0.2em] bg-white dark:bg-apple-darkSurface border-b border-gray-100 dark:border-apple-darkBorder">
+                                    <th class="px-8 py-5 text-left w-1/3">Variable</th>
+                                    <th class="px-8 py-5 text-left w-1/3">Secret Value</th>
+                                    <th class="px-8 py-5 text-right w-1/3">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="envTableBody" class="divide-y divide-gray-50 dark:divide-apple-darkBorder">
+                                <!-- Envs injected here -->
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Inline Add Form -->
+                    <div
+                        class="p-8 bg-gray-50/50 dark:bg-apple-darkSurface/50 border-t border-gray-50 dark:border-apple-darkBorder flex-shrink-0">
+                        <div class="flex gap-4">
+                            <div class="flex-1 relative">
+                                <i data-lucide="key" class="w-4 h-4 absolute left-4 top-3.5 text-gray-400"></i>
+                                <input id="newKey" type="text" placeholder="VARIABLE_NAME"
+                                    class="apple-input w-full pl-11 pr-4 py-3 bg-white dark:bg-apple-darkSurface border border-gray-200 dark:border-apple-darkBorder rounded-2xl text-sm font-medium">
+                            </div>
+                            <div class="flex-1 relative">
+                                <i data-lucide="lock" class="w-4 h-4 absolute left-4 top-3.5 text-gray-400"></i>
+                                <input id="newValue" type="text" placeholder="Value"
+                                    class="apple-input w-full pl-11 pr-4 py-3 bg-white dark:bg-apple-darkSurface border border-gray-200 dark:border-apple-darkBorder rounded-2xl text-sm">
+                            </div>
+                            <button onclick="addEnv()"
+                                class="apple-button px-8 py-3 bg-apple-blue text-white rounded-2xl text-sm font-bold shadow-xl shadow-blue-100 dark:shadow-none flex items-center gap-2">
+                                <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                                <span>Add</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Global Modal Components -->
+    <div id="modalOverlay" class="fixed inset-0 z-[100] modal-overlay hidden flex items-center justify-center p-6">
+        <!-- New Project Modal -->
+        <div id="newProjectModal"
+            class="bg-white dark:bg-apple-darkSurface rounded-[2rem] shadow-2xl w-full max-w-md overflow-hidden modal-content hidden">
+            <div class="p-8">
+                <div
+                    class="w-12 h-12 bg-blue-50 dark:bg-blue-900/20 text-apple-blue rounded-2xl flex items-center justify-center mb-6">
+                    <i data-lucide="folder-plus" class="w-6 h-6"></i>
+                </div>
+                <h2 class="text-2xl font-bold mb-2">New Project</h2>
+                <p class="text-gray-500 text-sm mb-6">Create a new container for your environment variables.</p>
+                <input id="newProjectName" type="text" placeholder="Project Identifier"
+                    class="apple-input w-full px-4 py-3 bg-gray-50 dark:bg-apple-darkBg border border-gray-200 dark:border-apple-darkBorder rounded-2xl text-sm mb-6 dark:text-gray-100">
+                <div class="flex gap-3">
+                    <button onclick="closeActiveModal()"
+                        class="flex-1 px-6 py-3 text-sm font-semibold text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-2xl">Cancel</button>
+                    <button onclick="createNewProject()"
+                        class="flex-1 px-6 py-3 bg-apple-blue text-white text-sm font-bold rounded-2xl hover:bg-blue-600">Create</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Edit Variable Modal -->
+        <div id="editVarModal"
+            class="bg-white dark:bg-apple-darkSurface rounded-[2rem] shadow-2xl w-full max-w-md overflow-hidden modal-content hidden">
+            <div class="p-8">
+                <div
+                    class="w-12 h-12 bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 rounded-2xl flex items-center justify-center mb-6">
+                    <i data-lucide="edit-3" class="w-6 h-6"></i>
+                </div>
+                <h2 class="text-2xl font-bold mb-2">Edit Variable</h2>
+                <p class="text-gray-500 text-sm mb-6">Update variable name and its value.</p>
+
+                <label class="block text-xs font-bold text-gray-400 mb-2 px-1 uppercase tracking-wider">Variable
+                    Name</label>
+                <input id="editVarKey" type="text" placeholder="Key"
+                    class="apple-input w-full px-4 py-3 bg-gray-50 dark:bg-apple-darkBg border border-gray-200 dark:border-apple-darkBorder rounded-2xl text-sm mb-4 font-mono dark:text-gray-100">
+
+                <label class="block text-xs font-bold text-gray-400 mb-2 px-1 uppercase tracking-wider">Secret
+                    Value</label>
+                <input id="editVarValue" type="text" placeholder="Value"
+                    class="apple-input w-full px-4 py-3 bg-gray-50 dark:bg-apple-darkBg border border-gray-200 dark:border-apple-darkBorder rounded-2xl text-sm mb-6 dark:text-gray-100">
+
+                <div class="flex gap-3">
+                    <button onclick="closeActiveModal()"
+                        class="flex-1 px-6 py-3 text-sm font-semibold text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-2xl">Cancel</button>
+                    <button onclick="saveEditVar()"
+                        class="flex-1 px-6 py-3 bg-apple-gray dark:bg-gray-100 text-white dark:text-apple-gray text-sm font-bold rounded-2xl hover:bg-black dark:hover:bg-white">Save
+                        Changes</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Confirm Delete Modal (Moderate Width) -->
+        <div id="confirmDeleteModal"
+            class="bg-white dark:bg-apple-darkSurface rounded-[2rem] shadow-2xl w-full max-w-[320px] overflow-hidden modal-content hidden">
+            <div class="p-8 text-center">
+                <div
+                    class="w-16 h-16 bg-red-50 dark:bg-red-900/20 text-red-500 rounded-full flex items-center justify-center mx-auto mb-6">
+                    <i data-lucide="trash-2" class="w-8 h-8"></i>
+                </div>
+                <h2 class="text-xl font-bold mb-2">Are you sure?</h2>
+                <p id="deleteConfirmText" class="text-gray-500 text-sm mb-8"></p>
+                <div class="flex flex-col gap-2">
+                    <button id="confirmDeleteBtn"
+                        class="w-full px-6 py-3 bg-red-500 text-white text-sm font-bold rounded-2xl hover:bg-red-600">Delete
+                        Permanently</button>
+                    <button onclick="closeActiveModal()"
+                        class="w-full px-6 py-3 text-sm font-semibold text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-2xl">Dismiss</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Rename Project Modal -->
+        <div id="renameProjectModal"
+            class="bg-white dark:bg-apple-darkSurface rounded-[2rem] shadow-2xl w-full max-w-md overflow-hidden modal-content hidden">
+            <div class="p-8">
+                <div
+                    class="w-12 h-12 bg-blue-50 dark:bg-blue-900/20 text-apple-blue rounded-2xl flex items-center justify-center mb-6">
+                    <i data-lucide="edit-2" class="w-6 h-6"></i>
+                </div>
+                <h2 class="text-2xl font-bold mb-2">Rename Project</h2>
+                <p class="text-gray-500 text-sm mb-6">Enter a new name for the project.</p>
+                <input id="renameProjectNewName" type="text" placeholder="New Project Name"
+                    class="apple-input w-full px-4 py-3 bg-gray-50 dark:bg-apple-darkBg border border-gray-200 dark:border-apple-darkBorder rounded-2xl text-sm mb-6 dark:text-gray-100">
+                <div class="flex gap-3">
+                    <button onclick="closeActiveModal()"
+                        class="flex-1 px-6 py-3 text-sm font-semibold text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-2xl">Cancel</button>
+                    <button onclick="renameProject()"
+                        class="flex-1 px-6 py-3 bg-apple-blue text-white text-sm font-bold rounded-2xl hover:bg-blue-600">Rename</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bulk Upload Modal -->
+        <div id="bulkModal"
+            class="bg-white dark:bg-apple-darkSurface rounded-[2rem] shadow-2xl w-full max-w-2xl overflow-hidden modal-content hidden">
+            <div class="p-8">
+                <div class="flex items-center justify-between mb-6">
+                    <div class="flex items-center gap-4">
+                        <div
+                            class="w-12 h-12 bg-purple-50 dark:bg-purple-900/20 text-purple-600 rounded-2xl flex items-center justify-center">
+                            <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-2xl font-bold tracking-tight">Bulk Import</h2>
+                            <p class="text-gray-500 text-sm">JSON or .env format supported.</p>
+                        </div>
+                    </div>
+                    <div class="flex bg-gray-100 dark:bg-apple-darkBg p-1 rounded-xl">
+                        <button id="bulkFormatJson" onclick="setBulkFormat('json')"
+                            class="px-4 py-1.5 rounded-lg text-xs font-bold transition-all bg-white dark:bg-apple-darkSurface shadow-sm">JSON</button>
+                        <button id="bulkFormatEnv" onclick="setBulkFormat('env')"
+                            class="px-4 py-1.5 rounded-lg text-xs font-bold transition-all text-gray-500">.env</button>
+                    </div>
+                </div>
+
+                <!-- Project Target Selection (for .env or partial JSON) -->
+                <div id="bulkProjectTarget" class="mb-6 space-y-3">
+                    <label class="block text-xs font-bold text-gray-400 uppercase tracking-wider px-1">Target
+                        Project</label>
+                    <div class="flex gap-3">
+                        <select id="bulkProjectSelect" onchange="toggleBulkNewProjectInput()"
+                            class="apple-input flex-1 px-4 py-3 bg-gray-50 dark:bg-apple-darkBg border border-gray-200 dark:border-apple-darkBorder rounded-2xl text-sm dark:text-gray-100">
+                            <!-- Populated via JS -->
+                        </select>
+                        <input id="bulkNewProjectName" type="text" placeholder="New Project Name"
+                            class="apple-input flex-1 px-4 py-3 bg-gray-50 dark:bg-apple-darkBg border border-gray-200 dark:border-apple-darkBorder rounded-2xl text-sm hidden dark:text-gray-100">
+                    </div>
+                </div>
+
+                <textarea id="bulkJson"
+                    class="w-full h-64 apple-input border border-gray-200 dark:border-apple-darkBorder rounded-2xl p-6 font-mono text-xs mb-6 bg-gray-50 dark:bg-apple-darkBg dark:text-gray-100"
+                    placeholder='{ "GLOBAL": { "KEY": "VAL" } }'></textarea>
+                <div class="flex justify-end gap-3">
+                    <button onclick="closeActiveModal()"
+                        class="px-8 py-3 text-sm font-bold text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-2xl">Cancel</button>
+                    <button onclick="saveBulk()"
+                        class="px-8 py-3 bg-apple-gray dark:bg-gray-100 text-white dark:text-apple-gray text-sm font-bold rounded-2xl hover:bg-black dark:hover:bg-white">Upload
+                        Data</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Toast -->
+    <div id="toast"
+        class="fixed bottom-8 left-1/2 -translate-x-1/2 z-[200] px-6 py-3 bg-apple-gray dark:bg-gray-100 text-white dark:text-apple-gray text-sm font-medium rounded-full shadow-2xl opacity-0 translate-y-8 transition-all pointer-events-none">
+        Copied to clipboard
+    </div>
+
+    <script src="app.js"></script>
+    <script>
+        lucide.createIcons();
+    </script>
+</body>
+
+</html>

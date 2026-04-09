@@ -1,0 +1,19 @@
+# Environment data (contains secrets)
+envs.json
+
+# Dependencies
+node_modules/
+
+# OS files
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs
+*.log
+npm-debug.log*
